@@ -84,7 +84,8 @@ export async function GET(req: NextRequest) {
     if (type === "permissions") return NextResponse.json({ canManage:c.canManage, owner:c.owner });
     if (!["media","albums","photos"].includes(type)) return fail("Consulta inválida");
     const collectionName = type === "media" ? "archivosMedios" : type === "albums" ? "albumesMedios" : "fotosMedios";
-    const snap = await base(c).collection(collectionName).orderBy("creadoEn","desc").limit(200).get();
+    const ordered = base(c).collection(collectionName).orderBy("creadoEn","desc");
+    const snap = await (type==="photos"?ordered:ordered.limit(200)).get();
     return NextResponse.json({ items:snap.docs.map(safe), canManage:c.canManage, owner:c.owner });
   } catch(e) { return fail(e instanceof Error?e.message:"Error",403); }
 }
@@ -129,14 +130,14 @@ export async function POST(req: NextRequest) {
     if (!file.size || file.size>limit) return fail(type==="photo"?"La foto debe pesar máximo 500 KB":"Archivo máximo de 20 MB");
     if (type==="photo" && !["image/jpeg","image/webp","image/png"].includes(file.type)) return fail("Formato de imagen inválido");
     const albumId=clean(form.get("albumId"));
-    if (type==="photo" && (!albumId || !(await base(c).collection("albumesMedios").doc(albumId).get()).exists)) return fail("Álbum inválido");
+    if (type==="photo" && (albumId && !(await base(c).collection("albumesMedios").doc(albumId).get()).exists)) return fail("Álbum inválido");
     const collectionName=type==="photo"?"fotosMedios":"archivosMedios";
     const ref=base(c).collection(collectionName).doc();
     const ext=clean(file.name.split(".").pop(),12).replace(/[^a-z0-9]/gi,"")||"bin";
     const storagePath=`medios/${clienteId}/${campanaId}/${collectionName}/${ref.id}.${ext}`;
     const bucket=getStorage(app()).bucket("autoridadpolitica.firebasestorage.app");
     await bucket.file(storagePath).save(Buffer.from(await file.arrayBuffer()),{contentType:file.type||"application/octet-stream",resumable:false,metadata:{cacheControl:"private, max-age=0"}});
-    await ref.set({nombre:name,nombreOriginal:clean(file.name,250),tipo:file.type||"application/octet-stream",bytes:file.size,storagePath,albumId:type==="photo"?albumId:null,creadoPor:c.uid,creadoEn:FieldValue.serverTimestamp()});
+    await ref.set({nombre:name,nombreOriginal:clean(file.name,250),tipo:file.type||"application/octet-stream",bytes:file.size,storagePath,albumId:type==="photo"&&albumId?albumId:null,creadoPor:c.uid,creadoEn:FieldValue.serverTimestamp()});
     return NextResponse.json({id:ref.id});
   } catch(e) { return fail(e instanceof Error?e.message:"Error",403); }
 }
