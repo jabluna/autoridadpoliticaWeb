@@ -39,7 +39,7 @@ const clean = (v: unknown, max = 150) => String(v || "").trim().slice(0, max);
 function parseScope(req: NextRequest) {
   return { clienteId: req.nextUrl.searchParams.get("clienteId") || "", campanaId: req.nextUrl.searchParams.get("campanaId") || "" };
 }
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   try {
     if(req.nextUrl.searchParams.get("type")==="visibility"){
       const {uid,user}=await identify(req);
@@ -90,7 +90,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ items:snap.docs.map(safe), canManage:c.canManage, owner:c.owner });
   } catch(e) { return fail(e instanceof Error?e.message:"Error",403); }
 }
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const form = await req.formData();
     const clienteId=clean(form.get("clienteId")), campanaId=clean(form.get("campanaId"));
@@ -155,7 +155,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({id:ref.id});
   } catch(e) { return fail(e instanceof Error?e.message:"Error",403); }
 }
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   try {
     const body=await req.json();const c=await context(req,clean(body.campanaId),clean(body.clienteId));
     const type=clean(body.type);const coll=type==="media"?"archivosMedios":type==="album"?"albumesMedios":type==="photo"?"fotosMedios":"";
@@ -174,7 +174,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ok:true});
   }catch(e){return fail(e instanceof Error?e.message:"Error",403)}
 }
-export async function PUT(req:NextRequest){
+async function handlePUT(req:NextRequest){
   try{
     const form=await req.formData();
     const c=await context(req,clean(form.get("campanaId")),clean(form.get("clienteId")));
@@ -196,7 +196,7 @@ export async function PUT(req:NextRequest){
     return NextResponse.json({ok:true});
   }catch(e){return fail(e instanceof Error?e.message:"Error",403);}
 }
-export async function DELETE(req: NextRequest) {
+async function handleDELETE(req: NextRequest) {
   try {
     const body=await req.json();const c=await context(req,clean(body.campanaId),clean(body.clienteId));
     
@@ -213,3 +213,21 @@ export async function DELETE(req: NextRequest) {
     await ref.delete();return NextResponse.json({ok:true});
   }catch(e){return fail(e instanceof Error?e.message:"Error",403)}
 }
+
+const allowedOrigins = new Set(["http://localhost","https://localhost","capacitor://localhost","http://localhost:4200","http://localhost:8100"]);
+function cors(req:NextRequest,res:Response){
+  const origin=req.headers.get("origin")||"";
+  if(allowedOrigins.has(origin)){
+    res.headers.set("Access-Control-Allow-Origin",origin);
+    res.headers.append("Vary","Origin");
+    res.headers.set("Access-Control-Allow-Methods","GET, POST, PATCH, PUT, DELETE, OPTIONS");
+    res.headers.set("Access-Control-Allow-Headers","Authorization, Content-Type");
+  }
+  return res;
+}
+export async function OPTIONS(req:NextRequest){return cors(req,new Response(null,{status:204}));}
+export async function GET(req:NextRequest){return cors(req,await handleGET(req));}
+export async function POST(req:NextRequest){return cors(req,await handlePOST(req));}
+export async function PATCH(req:NextRequest){return cors(req,await handlePATCH(req));}
+export async function PUT(req:NextRequest){return cors(req,await handlePUT(req));}
+export async function DELETE(req:NextRequest){return cors(req,await handleDELETE(req));}
