@@ -81,6 +81,7 @@ export async function GET(req: NextRequest) {
       const auths = await base(c).collection("autorizacionesMedios").get();
       return NextResponse.json({ leaders, autorizaciones:auths.docs.filter(d=>d.get("activo")===true).map(d=>({uid:d.id,...d.data()})) });
     }
+    if(type==="social"){const snap=await base(c).collection("configuracionMedios").doc("redesSociales").get();return NextResponse.json({links:snap.get("links")||{}});}
     if (type === "permissions") return NextResponse.json({ canManage:c.canManage, owner:c.owner });
     if (!["media","albums","photos"].includes(type)) return fail("Consulta inválida");
     const collectionName = type === "media" ? "archivosMedios" : type === "albums" ? "albumesMedios" : "fotosMedios";
@@ -95,6 +96,19 @@ export async function POST(req: NextRequest) {
     const clienteId=clean(form.get("clienteId")), campanaId=clean(form.get("campanaId"));
     const c=await context(req,campanaId,clienteId);
     const type=clean(form.get("type"));
+    if(type==="social"){
+      if(!c.canManage)return fail("No tienes permiso para gestionar redes sociales",403);
+      const domains:Record<string,string[]>={facebook:["facebook.com","fb.com","fb.me"],instagram:["instagram.com"],tiktok:["tiktok.com"],youtube:["youtube.com","youtu.be"],x:["x.com","twitter.com"],whatsapp:["wa.me","whatsapp.com"],threads:["threads.net","threads.com"],linkedin:["linkedin.com"]};
+      const links:Record<string,string>={};
+      for(const [key,hosts] of Object.entries(domains)){
+        const raw=String(form.get(key)||"").trim();if(!raw)continue;
+        let url:URL;try{url=new URL(raw);}catch{return fail("URL inválida: "+key);}
+        if(raw.length>2048||url.protocol!=="https:"||url.username||url.password||!hosts.some(h=>url.hostname===h||url.hostname.endsWith("."+h)))return fail("URL no válida para "+key);
+        links[key]=url.toString();
+      }
+      await base(c).collection("configuracionMedios").doc("redesSociales").set({links,actualizadoPor:c.uid,actualizadoEn:FieldValue.serverTimestamp()});
+      return NextResponse.json({ok:true});
+    }
     if (type==="album") {
       if (!c.galleryManage) return fail("No puedes crear álbumes",403);
       const name=clean(form.get("nombre")); if (!name) return fail("Nombre requerido");
