@@ -1,0 +1,20 @@
+"use client";
+import {useEffect,useState} from "react";
+function embed(key:string,raw:string,timeline:boolean):string|null{
+ try{
+ const u=new URL(raw);if(u.protocol!=="https:")return null;
+ const host=u.hostname.toLowerCase(),is=(d:string)=>host===d||host.endsWith("."+d);
+ if(key==="facebook"&&is("facebook.com"))return "https://www.facebook.com/plugins/page.php?"+new URLSearchParams({href:u.href,tabs:timeline?"timeline":"",width:"340",height:timeline?"520":"150",small_header:"false",adapt_container_width:"true",hide_cover:"false",show_facepile:"false"});
+ if(key==="instagram"&&is("instagram.com")&&/^\/(p|reel)\/[\w-]+\/?$/.test(u.pathname))return "https://www.instagram.com"+u.pathname.replace(/\/$/,"")+"/embed/";
+ if(key==="youtube"&&(is("youtube.com")||is("youtu.be"))){const id=is("youtu.be")?u.pathname.slice(1):u.searchParams.get("v")||u.pathname.match(/^\/shorts\/([\w-]+)/)?.[1];if(id&&/^[\w-]{11}$/.test(id))return "https://www.youtube-nocookie.com/embed/"+id;const list=u.searchParams.get("list");if(list&&/^[\w-]+$/.test(list))return "https://www.youtube-nocookie.com/embed/videoseries?list="+list;}
+ if(key==="tiktok"&&is("tiktok.com")){const id=u.pathname.match(/\/video\/(\d+)/)?.[1];if(id)return "https://www.tiktok.com/player/v1/"+id;}
+ return null;
+ }catch{return null;}
+}
+export default function SocialProfileCard({platform,label,mark,color,url}:{platform:string;label:string;mark:string;color:string;url:string}){
+ const [open,setOpen]=useState(false);
+ const preview=embed(platform,url,false),full=embed(platform,url,true);
+ useEffect(()=>{if(!open)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setOpen(false);};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close);},[open]);
+ let handle="Perfil oficial";try{const u=new URL(url);handle=u.pathname==="/" ? u.hostname : decodeURIComponent(u.pathname).slice(0,100);}catch{}
+ return <article className="min-w-0 overflow-hidden rounded-2xl border bg-white shadow-sm"><div className="relative flex h-36 items-center justify-center overflow-hidden" style={{background:color+"12"}}>{preview&&platform==="facebook"?<iframe title={"Vista previa de "+label} src={preview} loading="lazy" className="h-full w-full border-0" referrerPolicy="strict-origin-when-cross-origin"/>:<div className="flex flex-col items-center gap-2 px-3"><span className="flex h-14 w-14 items-center justify-center rounded-2xl text-3xl font-black text-white" style={{backgroundColor:color}}>{mark}</span><span className="text-xs font-bold text-slate-600">Perfil oficial · {label}</span></div>}</div><div className="space-y-2 p-3"><h3 className="font-bold">{label}</h3><p className="truncate text-xs text-slate-500" title={handle}>{handle}</p>{full&&<button type="button" onClick={()=>setOpen(true)} className="w-full rounded-lg border px-3 py-2 text-xs font-bold">Ver publicaciones</button>}<a href={url} target="_blank" rel="noopener noreferrer" className="block rounded-lg bg-blue-800 px-3 py-2 text-center text-xs font-bold text-white">Visitar perfil ↗</a></div>{open&&full&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-3"><section role="dialog" aria-modal="true" aria-label={"Contenido de "+label} className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-auto rounded-2xl bg-white p-4"><header className="mb-3 flex items-center justify-between"><h2 className="font-bold">{label}</h2><button type="button" onClick={()=>setOpen(false)} aria-label="Cerrar" className="rounded-lg border px-3 py-2">×</button></header><iframe title={"Publicaciones de "+label} src={full} className="h-[520px] max-h-[65vh] w-full border-0" allow="fullscreen; encrypted-media" referrerPolicy="strict-origin-when-cross-origin"/><p className="mt-2 text-xs text-slate-500">Si el contenido no está disponible, abre el perfil directamente.</p><a href={url} target="_blank" rel="noopener noreferrer" className="mt-2 rounded-lg bg-blue-800 p-2 text-center text-sm font-bold text-white">Visitar perfil ↗</a></section></div>}</article>;
+}
