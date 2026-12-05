@@ -1,0 +1,5 @@
+env:
+  - variable: ONESIGNAL_REST_API_KEY
+    secret: ONESIGNAL_REST_API_KEY
+    availability:
+      - RUNTIME
